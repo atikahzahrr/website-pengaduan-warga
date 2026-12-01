@@ -19,7 +19,7 @@ foreach ($views as $key => $v) {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title><?= e($title) ?> · Dashboard Aduan Masyarakat</title>
+<title><?= e($title) ?> · Dashboard Aduan Warga</title>
 <link rel="stylesheet" href="assets/style.css">
 <script>/* Terapkan tema lebih awal agar tidak berkedip */
 (function(){try{var p=localStorage.getItem('aduan-dashboard-theme')||'auto';
@@ -28,9 +28,12 @@ document.documentElement.dataset.theme=p==='auto'?(matchMedia('(prefers-color-sc
 <body>
 <div class="shell">
   <header class="page-header">
-    <div>
-      <h1>Dashboard Aduan Masyarakat</h1>
-      <p class="muted">Pusat kendali layanan publik &amp; pengaduan masyarakat</p>
+    <div class="header-brand">
+      <img class="header-logo" src="assets/img/logo.png" alt="Logo Dashboard Aduan Warga">
+      <div>
+        <h1>Dashboard Aduan Warga</h1>
+        <p class="muted">Pusat kendali layanan publik &amp; pengaduan warga</p>
+      </div>
     </div>
     <div class="header-actions">
       <label class="theme-control">Tema
