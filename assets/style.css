@@ -1,26 +1,3 @@
-/* =====================================================================
-   DASHBOARD ADUAN MASYARAKAT — style.css
-   =====================================================================
-   DAFTAR ISI  (cari dengan Ctrl+F: "[nomor]")
-   [01] Token & variabel warna (terang / gelap)
-   [02] Base: reset, tipografi, fokus
-   [03] Layout: shell, header, logo, sidebar, navigasi
-   [04] Tombol & form
-   [05] Kartu, pill, status, notice, bar
-   [06] Statistik & grafik (trend, line, donut)
-   [07] Tabel umum & pagination
-   [08] Log pengaduan (report-*, foto, video, before/after)
-   [09] Pengguna: avatar, profil, user-chip, akun admin
-   [10] CCTV & kamera
-   [11] Survei kepuasan
-   [12] Dialog, detail, timeline
-   [13] Halaman login (auth-*)
-   [14] Utilitas (error, success, danger, hidden)
-   [15] Tambahan khusus tema gelap
-   [16] Responsive (semua media query)
-   ===================================================================== */
-
-
 /* [01] TOKEN & VARIABEL WARNA ======================================== */
 :root {
   color-scheme: light;
@@ -291,6 +268,21 @@ tbody tr:last-child td{border-bottom:0}
 .reports-table tbody tr:hover{background:var(--surface-hover)}
 .reports-table .empty{padding:32px}
 .reports-wrap{border-radius:12px}
+
+/* --- Lebar kolom tabel progress (colgroup.colgrup) --- */
+.progress-table .colgrup .col-pengadu{width:19%}
+.progress-table .colgrup .col-sebelum{width:29%}
+.progress-table .colgrup .col-dinas{width:16%}
+.progress-table .colgrup .col-status{width:14%}
+.progress-table .colgrup .col-sesudah{width:22%}
+
+/* Rapikan jarak antar kolom */
+.progress-table th,
+.progress-table td{padding-left:14px;padding-right:14px}
+.progress-table th:first-child,
+.progress-table td:first-child{padding-left:20px}
+.progress-table th:last-child,
+.progress-table td:last-child{padding-right:20px}
 
 /* --- Identitas & pelapor --- */
 .report-identity .report-id{font-size:13px;text-decoration:none;display:inline-block;margin-bottom:12px}
