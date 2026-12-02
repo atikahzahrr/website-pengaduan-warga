@@ -6,6 +6,7 @@ $last    = row('SELECT * FROM progres_aduan WHERE id_aduan = ? ORDER BY id_progr
 $history = rows('SELECT * FROM progres_aduan WHERE id_aduan = ? ORDER BY id_progres DESC', [$id]);
 ?>
 <p class="muted" style="margin-bottom:16px"><strong>#<?= e($a['id_aduan']) ?></strong> · <?= e($a['topik']) ?> · <?= e($a['nama']) ?> · <?= e($a['label_kategori']) ?></p>
+
 <form method="post" enctype="multipart/form-data" class="form-grid">
   <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
   <input type="hidden" name="action" value="save_progress">
@@ -22,5 +23,30 @@ $history = rows('SELECT * FROM progres_aduan WHERE id_aduan = ? ORDER BY id_prog
   <?php foreach ($history as $h): ?>
     <div class="timeline-entry"><p class="small muted"><?= e(tanggal($h['updated_at'])) ?></p>
       <p><?= statusBadge($h['status_tahapan']) ?> · <?= (int)$h['persentase_progres'] ?>%</p><p><?= e($h['catatan_petugas']) ?></p></div>
-  <?php endforeach; ?>
+  <?php endforeach; ?>  
 </div>
+
+  <!-- javascript otomatis stattus progress -->
+ <script>
+document.addEventListener('DOMContentLoaded', function () {
+
+    const progress = document.getElementById('persen');
+    const status = document.getElementById('status');
+
+    function updateStatus() {
+        const nilai = Number(progress.value);
+        if (nilai >= 100) {
+            status.value = 'Selesai';
+        } else if (status.value === 'Selesai') {
+            status.value = 'Diproses';
+        }
+    }
+
+    // Jalankan setiap kali angka progress diubah
+    progress.addEventListener('input', updateStatus);
+
+    // Periksa nilai progress ketika halaman pertama dibuka
+    updateStatus();
+
+});
+</script>
