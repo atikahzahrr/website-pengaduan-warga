@@ -56,7 +56,13 @@ document.documentElement.dataset.theme=p==='auto'?(matchMedia('(prefers-color-sc
 
   <div class="layout">
     <aside class="sidebar">
-      <div class="brand">▦ &nbsp; Aduan Masyarakat<p class="small muted">Dashboard Eksekutif</p></div>
+      <div class="brand">
+      <img src="assets/img/logo.png" class="sidebar-logo" alt="Logo Dashboard Aduan Warga">
+        <div class="brand-text">
+          <strong>Dashboard Aduan Warga</strong>
+          <p class="small muted">Dashboard Eksekutif</p>
+        </div>
+      </div>
       <nav aria-label="Menu utama dashboard">
         <?php $first = true; foreach ($groups as $label => $items): ?>
           <?php if (!$first): ?><div class="sidebar-divider" aria-hidden="true"></div><?php endif; $first = false; ?>
