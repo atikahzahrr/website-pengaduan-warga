@@ -1,9 +1,11 @@
 <?php
 $id = $_GET['id'] ?? '';
+if ($id !== '' && !aduanInScope($id)) { echo '<p class="notice">Aduan tidak ditemukan di divisi Anda.</p><p><a class="btn" href="?page=laporan">← Kembali ke Log Pengaduan</a></p>'; return; }
 $a  = $id ? row('SELECT * FROM aduan WHERE id_aduan = ?', [$id]) : null;
 $a ??= ['id_aduan' => '', 'id_pelapor' => '', 'id_kategori' => '', 'topik' => '', 'deskripsi' => '', 'lokasi_kejadian' => ''];
 $pelapor  = rows('SELECT id_pelapor, nama FROM pelapor WHERE status_aktif = 1 OR id_pelapor = ? ORDER BY nama', [(int)$a['id_pelapor']]);
-$kategori = rows('SELECT id_kategori, label_kategori FROM kategori ORDER BY label_kategori');
+[$scopeSql, $scopePar] = scopeFilter('id_kategori');   // hanya kategori milik divisi admin ini
+$kategori = rows("SELECT id_kategori, label_kategori FROM kategori WHERE {$scopeSql} ORDER BY label_kategori", $scopePar);
 ?>
 <form method="post" enctype="multipart/form-data" class="form-grid">
   <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
@@ -21,6 +23,6 @@ $kategori = rows('SELECT id_kategori, label_kategori FROM kategori ORDER BY labe
   <div class="field wide"><label for="topik">Topik aduan</label><input id="topik" name="topik" maxlength="180" required value="<?= e($a['topik']) ?>"></div>
   <div class="field wide"><label for="lokasi">Lokasi kejadian</label><input id="lokasi" name="lokasi_kejadian" maxlength="180" required value="<?= e($a['lokasi_kejadian']) ?>"></div>
   <div class="field wide"><label for="deskripsi">Uraian</label><textarea id="deskripsi" name="deskripsi" maxlength="1000"><?= e($a['deskripsi']) ?></textarea></div>
-  <div class="field wide"><label for="foto">Foto bukti awal (JPG/PNG/WebP, maks. 8 MB)</label><input id="foto" type="file" name="foto" accept="image/jpeg,image/png,image/webp"></div>
-  <div class="field wide actions"><button class="btn primary" type="submit">Simpan Aduan</button><a class="btn" href="?page=kelola-aduan">Batal</a></div>
+  <div class="field wide"><label for="foto">Foto bukti awal (JPG/PNG/WebP, maks. 8 MB · otomatis dikompres)</label><input id="foto" type="file" name="foto" accept="image/jpeg,image/png,image/webp"></div>
+  <div class="field wide actions"><button class="btn primary" type="submit">Simpan Aduan</button><a class="btn" href="?page=laporan">Batal</a></div>
 </form>

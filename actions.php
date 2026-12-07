@@ -9,7 +9,7 @@ if (!hash_equals(csrfToken(), $_POST['csrf'] ?? '')) {
 
 $pdo    = db();
 $action = $_POST['action'] ?? '';
-$back   = $_POST['back'] ?? 'kelola-aduan';
+$back   = $_POST['back'] ?? 'laporan';
 
 function field(string $key, int $max = 255): string
 {
@@ -40,28 +40,76 @@ function passwordStrength(string $password): string
 
 try {
     switch ($action) {
+        case 'cari_admin':
+            // Langkah 1 aktivasi: admin memanggil namanya; divisi diambil dari daftar yang diisi superadmin.
+            $kunci = loginLockedFor();
+            if ($kunci > 0) { flash("Terlalu banyak percobaan. Coba lagi dalam {$kunci} detik."); $back = 'register'; break; }
+            $nama = field('nama_lengkap', 100);
+            $t = $nama === '' ? null : row('SELECT t.id_terdaftar FROM admin_terdaftar t WHERE t.nama_lengkap = ? AND t.id_user IS NULL', [$nama]);
+            if (!$t) {
+                registerLoginFail();
+                flash('Nama tidak ditemukan di daftar admin atau sudah diaktivasi. Periksa penulisan nama, atau hubungi superadmin.');
+                $back = 'register';
+                break;
+            }
+            clearLoginFails();
+            $_SESSION['reg_terdaftar'] = (int)$t['id_terdaftar'];
+            $back = 'register';
+            break;
+
         case 'register':
+            // Langkah 2: nama, divisi, dan peran dikunci dari daftar superadmin; admin hanya memilih username & sandi.
+            $idT = (int)($_SESSION['reg_terdaftar'] ?? 0);
+            $t = $idT ? row('SELECT t.*, d.nama_divisi, d.status_aktif AS divisi_aktif FROM admin_terdaftar t JOIN divisi d ON d.id_divisi = t.id_divisi WHERE t.id_terdaftar = ? AND t.id_user IS NULL', [$idT]) : null;
+            if (!$t) { unset($_SESSION['reg_terdaftar']); throw new RuntimeException('Sesi aktivasi berakhir. Panggil nama Anda sekali lagi.'); }
             $username = mb_strtolower(field('username', 60));
-            $nama     = field('nama_lengkap', 100);
-            [$idDivisi, $dinas] = postDivisi();
             $password = (string)($_POST['password'] ?? '');
             $konfirm  = (string)($_POST['password2'] ?? '');
             if (!validUsername($username)) {
                 throw new RuntimeException('Nama pengguna 3–60 karakter: huruf kecil, angka, titik, garis, atau garis bawah.');
             }
-            if ($nama === '') throw new RuntimeException('Nama lengkap wajib diisi.');
             $err = validatePassword($password);
             if ($err !== '') throw new RuntimeException($err);
             if ($password !== $konfirm) throw new RuntimeException('Konfirmasi kata sandi tidak sama.');
             if (row('SELECT id_user FROM users WHERE username = ?', [$username])) {
                 throw new RuntimeException('Nama pengguna sudah digunakan.');
             }
-            $pdo->prepare('INSERT INTO users (username,nama_lengkap,password_hash,role,dinas,id_divisi,status_aktif) VALUES (?,?,?,?,?,?,1)')
-                ->execute([$username, $nama, password_hash($password, PASSWORD_DEFAULT), 'admin', $dinas, $idDivisi]);
-            clearLoginFails();
+            $pdo->beginTransaction();
+            try {
+                $pdo->prepare('INSERT INTO users (username,nama_lengkap,password_hash,role,dinas,id_divisi,status_aktif) VALUES (?,?,?,?,?,?,1)')
+                    ->execute([$username, $t['nama_lengkap'], password_hash($password, PASSWORD_DEFAULT), 'admin', $t['nama_divisi'], (int)$t['id_divisi']]);
+                $klaim = $pdo->prepare('UPDATE admin_terdaftar SET id_user = ?, diaktifkan_at = ? WHERE id_terdaftar = ? AND id_user IS NULL');
+                $klaim->execute([(int)$pdo->lastInsertId(), date('Y-m-d H:i:s'), $idT]);
+                if ($klaim->rowCount() !== 1) throw new RuntimeException('Nama ini baru saja diaktivasi. Hubungi superadmin.');
+                $pdo->commit();
+            } catch (Throwable $ex) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                throw $ex;
+            }
+            unset($_SESSION['reg_terdaftar']);
             $_SESSION['old_username'] = $username;
-            flash('Pendaftaran berhasil. Silakan masuk dengan akun yang baru dibuat.');
+            flash('Akun aktif untuk divisi ' . $t['nama_divisi'] . '. Silakan masuk.');
             $back = 'login';
+            break;
+
+        case 'save_admin_terdaftar':
+            requireSuperadmin();
+            $nama = field('nama_lengkap', 100);
+            [$idDivisi] = postDivisi();
+            if ($nama === '' || !$idDivisi) throw new RuntimeException('Nama lengkap dan divisi wajib diisi.');
+            if (row('SELECT 1 FROM admin_terdaftar WHERE nama_lengkap = ?', [$nama])) throw new RuntimeException('Nama tersebut sudah ada di daftar admin.');
+            if (row('SELECT 1 FROM users WHERE nama_lengkap = ? COLLATE NOCASE', [$nama])) throw new RuntimeException('Sudah ada akun dengan nama tersebut.');
+            $pdo->prepare('INSERT INTO admin_terdaftar (nama_lengkap, id_divisi) VALUES (?, ?)')->execute([$nama, $idDivisi]);
+            flash("{$nama} masuk daftar admin. Beri tahu yang bersangkutan untuk aktivasi di halaman Daftar.");
+            $back = 'admin';
+            break;
+
+        case 'delete_admin_terdaftar':
+            requireSuperadmin();
+            $n = $pdo->prepare('DELETE FROM admin_terdaftar WHERE id_terdaftar = ? AND id_user IS NULL');
+            $n->execute([(int)($_POST['id_terdaftar'] ?? 0)]);
+            flash($n->rowCount() ? 'Nama dihapus dari daftar admin.' : 'Hanya nama yang belum diaktivasi yang bisa dihapus.');
+            $back = 'admin';
             break;
 
         case 'login':
@@ -84,7 +132,7 @@ try {
                 clearLoginFails();
                 unset($_SESSION['old_username']);
                 flash('Selamat datang di Dashboard Aduan Masyarakat.');
-                $back = 'ringkasan';
+                $back = homePage();
             } else {
                 registerLoginFail();
                 flash('Nama pengguna atau kata sandi salah.');
@@ -269,9 +317,16 @@ try {
             break;
 
         case 'save_aduan':
+            requireAdminDivisi();   // superadmin hanya memantau
             $id = field('id_aduan');
             $data = [field('id_pelapor'), field('id_kategori'), field('topik', 180), field('deskripsi', 1000), field('lokasi_kejadian', 180)];
             if (in_array('', [$data[0], $data[1], $data[2], $data[4]], true)) throw new RuntimeException('Lengkapi pengadu, kategori, topik, dan lokasi.');
+            // Isolasi divisi: aduan dan kategori yang dipilih harus milik divisi admin ini.
+            [$scopeSql, $scopePar] = scopeFilter('id_kategori');
+            if (!row("SELECT 1 FROM kategori WHERE id_kategori = ? AND {$scopeSql}", [$data[1], ...$scopePar])) {
+                throw new RuntimeException('Kategori tersebut bukan bagian dari divisi Anda.');
+            }
+            if ($id !== '' && !aduanInScope($id)) throw new RuntimeException('Aduan tersebut bukan bagian dari divisi Anda.');
 
             if ($id !== '') {
                 $pdo->prepare('UPDATE aduan SET id_pelapor=?, id_kategori=?, topik=?, deskripsi=?, lokasi_kejadian=? WHERE id_aduan=?')
@@ -289,26 +344,40 @@ try {
             break;
 
         case 'toggle_arsip':
+            requireAdminDivisi();
+            if (!aduanInScope(field('id_aduan'))) throw new RuntimeException('Aduan tersebut bukan bagian dari divisi Anda.');
             $pdo->prepare('UPDATE aduan SET is_arsip = 1 - is_arsip WHERE id_aduan=?')->execute([field('id_aduan')]);
             flash('Status arsip aduan diperbarui.');
             break;
 
         case 'save_progress':
+            requireAdminDivisi();   // superadmin hanya memantau progress, tidak dapat mengubahnya
             $id = field('id_aduan');
+            if (!aduanInScope($id)) throw new RuntimeException('Aduan tersebut bukan bagian dari divisi Anda.');
             $status = field('status');
             $persen = (int)($_POST['persen'] ?? -1);
             $catatan = field('catatan', 1000);
-            if ($status === 'Selesai') $persen = 100; // sama seperti API: Selesai otomatis 100%
-            if (!in_array($status, STATUSES, true) || $persen < 0 || $persen > 100) throw new RuntimeException('Status dan progress (0–100) wajib diisi.');
-            $pdo->prepare('INSERT INTO progres_aduan (id_aduan,status_tahapan,persentase_progres,catatan_petugas) VALUES (?,?,?,?)')
-                ->execute([$id, $status, $persen, $catatan !== '' ? $catatan : null]);
-            $pdo->prepare('UPDATE aduan SET status=? WHERE id_aduan=?')->execute([$status, $id]);
-            saveUpload('foto', $id, 'foto_sesudah');
-            flash("Progress {$id} diperbarui.");
-            $back = 'progress';
+            // Status dan persentase saling mengunci: Selesai selalu 100%, dan progress 100% otomatis Selesai.
+            if ($status === 'Selesai') $persen = 100;
+            if ($persen >= 100) { $persen = 100; $status = 'Selesai'; }
+            if (!in_array($status, STATUSES, true) || $persen < 0) throw new RuntimeException('Status dan progress (0–100) wajib diisi.');
+            $pdo->beginTransaction();
+            try {
+                $pdo->prepare('INSERT INTO progres_aduan (id_aduan,status_tahapan,persentase_progres,catatan_petugas) VALUES (?,?,?,?)')
+                    ->execute([$id, $status, $persen, $catatan !== '' ? $catatan : null]);
+                $pdo->prepare('UPDATE aduan SET status=? WHERE id_aduan=?')->execute([$status, $id]);
+                saveUpload('foto', $id, 'foto_sesudah');   // foto otomatis dikompres
+                $pdo->commit();
+            } catch (Throwable $ex) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                throw $ex;
+            }
+            flash($status === 'Selesai' ? "Progress {$id} mencapai 100%: aduan otomatis berstatus Selesai." : "Progress {$id} diperbarui menjadi {$persen}%.");
+            $back = 'laporan';
             break;
 
         case 'save_pelapor':
+            requireLogin();
             $id = (int)($_POST['id_pelapor'] ?? 0);
             $nik = field('nik', 16);
             $lat = (float)($_POST['latitude'] ?? 0);
@@ -333,10 +402,10 @@ try {
     $back = $_POST['error_page'] ?? $back;
 }
 
-// Tujuan redirect: "halaman" atau "halaman&param=nilai" (mis. form-kategori&divisi=3); selain itu ke Ringkasan.
+// Tujuan redirect: "halaman" atau "halaman&param=nilai" (mis. form-kategori&divisi=3); selain itu ke halaman awal sesuai peran.
 if (preg_match('/^([a-z-]+)((?:&[a-z_]+=[A-Za-z0-9._-]+)*)$/', (string)$back, $mb)) {
     header('Location: ?page=' . $mb[1] . $mb[2]);
 } else {
-    header('Location: ?page=ringkasan');
+    header('Location: ?page=' . (isLoggedIn() ? homePage() : 'login'));
 }
 exit;

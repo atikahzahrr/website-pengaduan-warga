@@ -64,7 +64,7 @@ document.documentElement.dataset.theme=p==='auto'?(matchMedia('(prefers-color-sc
         <button class="btn primary auth-submit" type="submit">Masuk</button>
       </form>
 
-      <p class="auth-switch">Belum punya akun? <a href="?page=register">Daftar akun admin</a></p>
+      <p class="auth-switch">Admin baru? <a href="?page=register">Aktivasi akun dengan nama Anda</a></p>
 
       <div class="auth-demo">
         <strong>Akun simulasi bawaan</strong>

@@ -90,7 +90,6 @@ if (window.TREND_CONFIG && $('trend-panel')) (() => {
   const DATA = { cameras: { length: CFG.cameraTotal || 0 } };
   const chartPreferences = new Map();
   let currentChart = null;
-function chartPreference(){if(!chartPreferences.has(currentView))chartPreferences.set(currentView,{month:'all',mode:'daily',hidden:[],type:['distribusi','cctv'].includes(currentView)?'stacked':['ringkasan','kepuasan','progress-laporan'].includes(currentView)?'area':'columns'});return chartPreferences.get(currentView);}
 function dateLabel(date,short=false){return new Intl.DateTimeFormat('id-ID',{day:'numeric',month:'short',...(!short?{year:'numeric'}:{ }),timeZone:'UTC'}).format(new Date(date+'T00:00:00Z'));}
 function lineValue(value,unit){return Number.isInteger(value)?fmt(value):value.toLocaleString('id-ID',{maximumFractionDigits:2});}
   function trendSource() {

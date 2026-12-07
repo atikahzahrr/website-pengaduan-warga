@@ -3,12 +3,10 @@ declare(strict_types=1);
 
 /** Definisi halaman: judul, deskripsi, file konten, ikon, warna, dan grup menu. */
 $views = [
-    'ringkasan'     => ['Ringkasan Aduan Masyarakat', 'Analisis lintas sektor dari data dummy terintegrasi.', 'laporan', '▦', '#2563eb', 'Menu utama'],
+    'dashboard-divisi' => ['Dashboard Divisi', 'Ringkasan dan tindak lanjut aduan yang menjadi tanggung jawab divisi Anda.', 'laporan', '▦', '#2563eb', 'Menu utama'],
     'distribusi'    => ['Distribusi Kategori Aduan', 'Pantau jumlah pengaduan dan penyelesaiannya pada setiap sektor.', 'laporan', '◔', '#8b5cf6', 'Menu utama'],
-    'laporan'       => ['Log Pengaduan Lintas Sektor', 'Cari aduan, saring status, dan buka detail tindak lanjut.', 'laporan', '☰', '#0ea5e9', 'Menu utama'],
-    'kelola-aduan'  => ['Kelola Aduan', 'Tambah dan edit aduan, atur kategori, serta arsipkan aduan.', 'laporan', '✎', '#6366f1', 'PENGELOLAAN'],
+    'laporan'       => ['Log Pengaduan', 'Cari aduan, pantau progress, dan buka detail tindak lanjut.', 'laporan', '☰', '#0ea5e9', 'Menu utama'],
     'kelola-pengadu'=> ['Kelola Pengadu', 'Kelola profil pengadu dan lihat aduan yang terkait.', 'pengadu', '☻', '#ec4899', 'PENGELOLAAN'],
-    'progress'      => ['Progress Aduan', 'Perbarui status, persentase progress, dan catatan tindak lanjut.', 'laporan', '↗', '#10b981', 'PENGELOLAAN'],
     'infrastruktur' => ['Monitoring Infrastruktur', 'Pengawasan jalan, drainase, lampu jalan, dan fasilitas umum.', 'laporan', '⚒', '#f97316', 'JENIS ADUAN'],
     'parkir'        => ['Monitoring Parkir & Lalu Lintas', 'Pengawasan parkir liar, kemacetan, rambu, dan penataan parkir.', 'laporan', 'P', '#6366f1', 'JENIS ADUAN'],
     'pendidikan'    => ['Monitoring Pendidikan', 'Pengawasan fasilitas sekolah dan tindak lanjut aduan pendidikan.', 'laporan', '🎓', '#059669', 'JENIS ADUAN'],

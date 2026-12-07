@@ -1,24 +1,28 @@
 <?php
 /**
- * Halaman berbasis aduan: ringkasan, distribusi, log, kelola, progress, dan per-kategori.
- * Mode tampilan ditentukan oleh $page.
+ * Halaman berbasis aduan: dashboard divisi, distribusi, log pengaduan, dan per-kategori.
+ * Admin divisi: data dibatasi ke kategori divisinya dan boleh mengedit aduan / memperbarui progress.
+ * Superadmin: seluruh data, hanya untuk dipantau (tanpa tombol ubah).
  */
-$kategoriList = rows('SELECT * FROM kategori ORDER BY label_kategori');
+$isAdmin   = isAdminDivisi();
+$divisiSaya = $isAdmin ? currentDivisi() : null;
+[$scopeSql, $scopePar] = scopeFilter('id_kategori');
+$kategoriList = rows("SELECT * FROM kategori WHERE {$scopeSql} ORDER BY label_kategori", $scopePar);
 $kategoriMap  = array_column($kategoriList, null, 'id_kategori');
-$fixedKategori = isset($kategoriMap[$page]) ? $page : null;
-$manage   = $page === 'kelola-aduan';
-$progress = $page === 'progress';
+$fixedKategori = !$isAdmin && isset($kategoriMap[$page]) ? $page : null;
 
 /* ---- Filter ---- */
 $q        = trim($_GET['q'] ?? '');
 $fStatus  = in_array($_GET['status'] ?? '', STATUSES, true) ? $_GET['status'] : '';
 $fKat     = $fixedKategori ?? (isset($kategoriMap[$_GET['kategori'] ?? '']) ? $_GET['kategori'] : '');
-$arsip    = $manage && ($_GET['arsip'] ?? '') === '1' ? 1 : 0;
+$arsip    = $isAdmin && ($_GET['arsip'] ?? '') === '1' ? 1 : 0;
 $hal      = max(1, (int)($_GET['p'] ?? 1));
 
 $baseWhere  = ['a.is_arsip = ?'];
 $baseParams = [$arsip];
 if ($fixedKategori) { $baseWhere[] = 'a.id_kategori = ?'; $baseParams[] = $fixedKategori; }
+[$sSql, $sPar] = scopeFilter('a.id_kategori');   // isolasi divisi (superadmin: tanpa batas)
+$baseWhere[] = $sSql; array_push($baseParams, ...$sPar);
 
 $where  = $baseWhere;
 $params = $baseParams;
@@ -61,16 +65,23 @@ foreach (rows("SELECT SUBSTR(a.tanggal_aduan, 1, 10) AS date, a.id_kategori AS k
 ksort($trendRows);
 $trendConfig = trendConfig($page, array_values($trendRows), $kategoriList, $fixedKategori);
 ?>
+<?php if ($isAdmin && !$divisiSaya): ?>
+<p class="notice">Akun Anda belum dihubungkan ke divisi, sehingga belum ada aduan yang tampil. Hubungi superadmin untuk mengatur divisi Anda.</p>
+<?php elseif ($isAdmin && !$kategoriList): ?>
+<p class="notice">Divisi <?= e($divisiSaya['nama_divisi']) ?> belum memiliki kategori aduan. Minta superadmin menambahkannya di Kelola Divisi → Tambah Kategori.</p>
+<?php endif; ?>
 <div class="stats">
   <?= statCard('Total Aduan Masuk', nf($total), 'Periode simulasi') ?>
   <?= statCard('Selesai Ditangani', nf($done), pct($done, $total) . ' selesai', 'green') ?>
   <?= statCard('Dalam Proses Dinas', nf($total - $done), nf($verify) . ' menunggu verifikasi', 'blue') ?>
-  <?= $fixedKategori
+  <?= $isAdmin
+      ? statCard('Divisi Anda', preg_match('/\(([^)]+)\)/', (string)($divisiSaya['nama_divisi'] ?? ''), $mm2) ? $mm2[1] : (string)($divisiSaya['nama_divisi'] ?? 'Belum ada divisi'), nf(count($kategoriList)) . ' kategori aduan', 'amber')
+      : ($fixedKategori
       ? statCard('Dinas Penanggung Jawab', $agencyShort, 'Monitoring sektor', 'amber')
-      : statCard('Indeks Kepuasan', number_format($surveyAvg, 1, ',', '.') . ' / 5', nf($surveyN) . ' respons survei', 'amber') ?>
+      : statCard('Indeks Kepuasan', number_format($surveyAvg, 1, ',', '.') . ' / 5', nf($surveyN) . ' respons survei', 'amber')) ?>
 </div>
 
-<?php if (!in_array($page, ['laporan', 'kelola-aduan', 'progress'], true)): ?>
+<?php if ($page !== 'laporan'): ?>
 <?php
 $catCounts = array_column(rows("SELECT id_kategori, COUNT(*) n FROM aduan a WHERE {$base} GROUP BY id_kategori", $baseParams), 'n', 'id_kategori');
 $circ = 2 * M_PI * 48; $offset = 0;
@@ -114,13 +125,15 @@ $segments = [['Selesai', '#10b981', $done], ['Diproses', '#2563eb', $work], ['Ve
 </section>
 
 <section class="card" id="reports-panel">
-  <h3 id="reports-title"><?= $fixedKategori ? 'Aduan ' . e($kategoriMap[$fixedKategori]['label_kategori']) : ($manage ? 'Daftar Aduan' : ($progress ? 'Daftar Progress Aduan' : 'Log Pengaduan Lintas Sektor')) ?></h3>
+  <h3 id="reports-title"><?= $fixedKategori ? 'Aduan ' . e($kategoriMap[$fixedKategori]['label_kategori']) : ($isAdmin ? ($arsip ? 'Aduan Diarsipkan Divisi' : 'Log Pengaduan Divisi') : 'Log Pengaduan Lintas Sektor') ?></h3>
 
-  <?php if ($manage): ?>
+  <?php if (!$isAdmin): ?>
+    <p class="notice" style="margin-bottom:12px">Mode pemantauan: superadmin dapat melihat seberapa jauh progress berjalan, tetapi perubahan aduan dan progress hanya dilakukan oleh admin divisi terkait.</p>
+  <?php else: ?>
     <div id="manage-toolbar" class="toolbar">
       <a class="btn primary" href="?page=form-aduan">+ Tambah Aduan</a>
       <form method="get" class="field">
-        <input type="hidden" name="page" value="kelola-aduan">
+        <input type="hidden" name="page" value="<?= e($page) ?>">
         <label for="arsip">Daftar aduan</label>
         <select id="arsip" name="arsip" data-autosubmit>
           <option value="0">Aduan aktif</option><option value="1" <?= $arsip ? 'selected' : '' ?>>Aduan diarsipkan</option>
@@ -154,14 +167,14 @@ $offsetRows = ($hal - 1) * PAGE_SIZE;
 
 $list = rows("SELECT a.*, p.nama, p.avatar_tone, p.status_aktif, p.nik, p.alamat, p.latitude, p.longitude, k.label_kategori, k.dinas_penanggung_jawab, k.warna_tema,
         COALESCE((SELECT persentase_progres FROM progres_aduan WHERE id_aduan = a.id_aduan ORDER BY id_progres DESC LIMIT 1), 0) AS progres,
+        (SELECT updated_at FROM progres_aduan WHERE id_aduan = a.id_aduan ORDER BY id_progres DESC LIMIT 1) AS progres_at,
+        (SELECT catatan_petugas FROM progres_aduan WHERE id_aduan = a.id_aduan ORDER BY id_progres DESC LIMIT 1) AS progres_catatan,
         (SELECT url_file FROM media_aduan WHERE id_aduan = a.id_aduan AND tipe_media = 'foto_sebelum' ORDER BY id_media DESC LIMIT 1) AS foto_sebelum,
         (SELECT url_file FROM media_aduan WHERE id_aduan = a.id_aduan AND tipe_media = 'foto_sesudah' ORDER BY id_media DESC LIMIT 1) AS foto_sesudah
     {$from} WHERE {$whereSql} ORDER BY a.tanggal_aduan DESC, a.id_aduan DESC LIMIT " . PAGE_SIZE . " OFFSET {$offsetRows}", $params);
 
-if ($progress) { $kind = 'progress-table'; $widths = [18, 27, 18, 15, 22];
-    $headings = ['Aduan & Pengadu', 'Aduan / Foto / Video Sebelum', 'Dinas & Titik Lokasi', 'Status & Progress', 'Foto / Video Setelah Penanganan']; }
-elseif ($manage) { $kind = 'management-table'; $widths = [20, 10, 25, 19, 15, 11];
-    $headings = ['Aduan & Pengadu', 'Waktu Kejadian', 'Aduan & Bukti', 'Dinas & Titik Lokasi', 'Status & Progress', 'Tindakan']; }
+if ($isAdmin) { $kind = 'management-table'; $widths = [20, 27, 18, 17, 18];
+    $headings = ['Aduan & Pengadu', 'Aduan & Bukti', 'Dinas & Titik Lokasi', 'Status & Progress', 'Tindakan']; }
 else { $kind = 'standard-table'; $widths = [23, 33, 25, 19];
     $headings = ['Aduan & Pengadu', 'Aduan & Bukti', 'Dinas & Titik Lokasi', 'Status & Progress']; }
 $svgEdit = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m16 3 5 5-10 10-5 1 1-5zM14 5l5 5"/></svg>';
@@ -181,11 +194,8 @@ $svgArch = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-wi
           <td class="report-identity">
             <button class="report-id" type="button" data-report="<?= e($r['id_aduan']) ?>" aria-label="Detail aduan <?= e($r['id_aduan']) ?>">#<?= e($r['id_aduan']) ?></button>
             <div class="report-person"><?= avatar($r, 'report-avatar') ?><div><p class="report-person-name"><?= e($r['nama']) ?></p><p class="small muted"><?= e(idPelapor((int)$r['id_pelapor'])) ?></p></div></div>
-            <?php if (!$manage): ?><p class="report-date small muted"><?= e(tanggalPanjang($r['tanggal_aduan'])) ?></p><?php endif; ?>
+            <p class="report-date small muted"><?= e(tanggalPanjang($r['tanggal_aduan'])) ?></p>
           </td>
-          <?php if ($manage): ?>
-            <td class="report-date-cell"><time datetime="<?= e(date('c', strtotime($r['tanggal_aduan']))) ?>"><?= e(tanggalPanjang($r['tanggal_aduan'], false)) ?></time><p class="event-clock"><?= e(date('H.i', strtotime($r['tanggal_aduan']))) ?> WIB</p></td>
-          <?php endif; ?>
           <td class="report-topic">
             <span class="category-chip" style="--category-color:<?= e($r['warna_tema']) ?>"><?= e($r['label_kategori']) ?></span>
             <p class="report-topic-text"><strong><?= e($r['topik']) ?></strong></p>
@@ -194,8 +204,9 @@ $svgArch = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-wi
           </td>
           <td class="report-agency"><p class="agency-name"><?= e($r['dinas_penanggung_jawab']) ?></p><p class="report-location"><?= svgPin() ?><span><?= e($r['lokasi_kejadian']) ?></span></p></td>
           <td class="report-state"><?= statusBadge($r['status']) ?><?= progressBar((int)$r['progres'], $r['status'], $r['id_aduan']) ?>
-            <?php if ($progress): ?><div class="row-actions"><a class="btn" href="?page=form-progress&id=<?= e($r['id_aduan']) ?>">Update Progress</a></div><?php endif; ?></td>
-          <?php if ($manage): ?>
+            <?php if (!empty($r['progres_at'])): ?><p class="small muted" style="margin-top:8px">Diperbarui <?= e(tanggal($r['progres_at'])) ?></p><?php endif; ?>
+            <?php if (!empty($r['progres_catatan'])): ?><p class="small muted"><?= e(mb_strimwidth((string)$r['progres_catatan'], 0, 90, '…')) ?></p><?php endif; ?></td>
+          <?php if ($isAdmin): ?>
             <td class="report-action-cell"><div class="row-actions report-actions">
               <a class="btn" href="?page=form-aduan&id=<?= e($r['id_aduan']) ?>" aria-label="Edit aduan <?= e($r['id_aduan']) ?>"><?= $svgEdit ?><span>Edit</span></a>
               <a class="btn" href="?page=form-progress&id=<?= e($r['id_aduan']) ?>" aria-label="Update progress aduan <?= e($r['id_aduan']) ?>"><?= $svgProg ?><span>Progress</span></a>
@@ -204,8 +215,6 @@ $svgArch = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-wi
                 <input type="hidden" name="id_aduan" value="<?= e($r['id_aduan']) ?>">
                 <button class="btn <?= $arsip ? '' : 'danger' ?>" type="submit" aria-label="<?= $arsip ? 'Pulihkan' : 'Arsipkan' ?> aduan <?= e($r['id_aduan']) ?>"><?= $svgArch ?><span><?= $arsip ? 'Pulihkan' : 'Arsipkan' ?></span></button>
               </form></div></td>
-          <?php elseif ($progress): ?>
-            <td class="report-after-cell"><span class="comparison-label after">SESUDAH</span><?= afterMediaHtml($r) ?></td>
           <?php endif; ?>
         </tr>
       <?php endforeach; ?>
@@ -249,7 +258,9 @@ $svgArch = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-wi
         <section class="comparison-panel"><span class="comparison-label after">SETELAH PENANGANAN</span><?= afterMediaHtml($r, true) ?></section>
       </div>
       <?= progressBar((int)$r['progres'], $r['status'], $r['id_aduan']) ?>
+      <?php if ($isAdmin): ?>
       <div class="form-actions"><a class="btn" href="?page=form-aduan&id=<?= e($r['id_aduan']) ?>">Edit Aduan</a><a class="btn primary" href="?page=form-progress&id=<?= e($r['id_aduan']) ?>">Update Progress</a></div>
+      <?php endif; ?>
       <div class="timeline"><h3>Riwayat Tindak Lanjut</h3>
         <?php foreach ($hist as $h): ?>
           <div class="timeline-entry"><p class="small muted"><?= e(tanggal($h['updated_at'])) ?></p><?= statusBadge($h['status_tahapan']) ?> <span class="small"><?= (int)$h['persentase_progres'] ?>%</span><p><?= e($h['catatan_petugas']) ?></p></div>

@@ -1,7 +1,7 @@
 <?php
 $navLabels = [
-    'ringkasan' => 'Ringkasan', 'distribusi' => 'Distribusi Aduan', 'laporan' => 'Log Pengaduan',
-    'kelola-aduan' => 'Kelola Aduan', 'kelola-pengadu' => 'Kelola Pengadu', 'progress' => 'Progress Aduan',
+    'dashboard-divisi' => 'Dashboard Divisi', 'distribusi' => 'Distribusi Aduan', 'laporan' => 'Log Pengaduan',
+    'kelola-pengadu' => 'Kelola Pengadu',
     'infrastruktur' => 'Infrastruktur', 'parkir' => 'Parkir & Lalu Lintas', 'pendidikan' => 'Pendidikan',
     'kebersihan' => 'Kebersihan', 'cctv' => 'CCTV Publik', 'kepuasan' => 'Kepuasan Layanan',
     'kelola-divisi' => 'Kelola Divisi', 'admin' => 'Kelola Admin', 'akun' => 'Profil & Akun',
@@ -10,9 +10,11 @@ $user = currentUser();
 $groups = [];
 foreach ($views as $key => $v) {
     if ($v[5] === '') continue;
+    if (!pageAllowed($key)) continue;   // admin divisi hanya melihat menu divisinya; superadmin tidak melihat menu admin divisi
     if (in_array($key, ['admin', 'kelola-divisi'], true) && !isSuperadmin()) continue;   // khusus superadmin
     $groups[$v[5]][$key] = $v;
 }
+$divisiSaya = isAdminDivisi() ? (currentDivisi()['nama_divisi'] ?? 'Belum ada divisi') : null;
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -72,7 +74,7 @@ document.documentElement.dataset.theme=p==='auto'?(matchMedia('(prefers-color-sc
       <img src="assets/img/logo.png" class="sidebar-logo" alt="Logo Dashboard Aduan Warga">
         <div class="brand-text">
           <strong>Dashboard Aduan Warga</strong>
-          <p class="small muted">Dashboard Eksekutif</p>
+          <p class="small muted"><?= e($divisiSaya ?? 'Dashboard Eksekutif') ?></p>
         </div>
       </div>
       <nav aria-label="Menu utama dashboard">
@@ -96,7 +98,7 @@ document.documentElement.dataset.theme=p==='auto'?(matchMedia('(prefers-color-sc
       <section class="card">
         <div class="intro">
           <div>
-            <span class="pill">PUSAT KOMANDO EKSEKUTIF</span>
+            <span class="pill"><?= $divisiSaya !== null ? 'ADMIN DIVISI · ' . e(mb_strtoupper($divisiSaya)) : ('PUSAT KOMANDO EKSEKUTIF · PEMANTAUAN') ?></span>
             <h2 id="view-title"><?= e($title) ?></h2>
             <p id="view-description" class="muted small"><?= e($description) ?></p>
           </div>

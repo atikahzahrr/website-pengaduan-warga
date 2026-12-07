@@ -122,7 +122,77 @@ function requireSuperadmin(): void
     requireLogin();
     if (!isSuperadmin()) {
         flash('Halaman tersebut hanya dapat diakses oleh superadmin.');
-        header('Location: ?page=ringkasan');
+        header('Location: ?page=' . homePage());
         exit;
     }
+}
+
+/* ---------- Peran & isolasi divisi ---------- */
+
+/** Admin divisi (bukan superadmin): hanya melihat dan mengelola aduan divisinya sendiri. */
+function isAdminDivisi(): bool
+{
+    return (currentUser()['role'] ?? '') === 'admin';
+}
+
+function requireAdminDivisi(): void
+{
+    requireLogin();
+    if (!isAdminDivisi()) {
+        throw new RuntimeException('Hanya admin divisi yang dapat mengubah aduan dan progress. Superadmin hanya dapat memantau.');
+    }
+}
+
+/** Halaman awal setelah masuk: admin langsung ke dashboard divisinya, superadmin ke distribusi. */
+function homePage(): string
+{
+    return isAdminDivisi() ? 'dashboard-divisi' : 'distribusi';
+}
+
+/** Halaman yang boleh dibuka admin divisi. Selain ini hanya untuk superadmin. */
+const ADMIN_PAGES = ['dashboard-divisi', 'laporan', 'form-aduan', 'form-progress', 'kelola-pengadu', 'form-pengadu', 'cctv', 'kepuasan', 'akun'];
+/** Halaman yang khusus admin divisi (superadmin hanya memantau, tidak mengubah). */
+const ADMIN_ONLY_PAGES = ['dashboard-divisi', 'form-aduan', 'form-progress'];
+
+function pageAllowed(string $page): bool
+{
+    if (isAdminDivisi()) return in_array($page, ADMIN_PAGES, true);
+    return !in_array($page, ADMIN_ONLY_PAGES, true);
+}
+
+/** Divisi milik akun yang sedang login (dibaca dari database, bukan sesi, agar perubahan langsung berlaku). */
+function currentDivisi(): ?array
+{
+    $u = currentUser();
+    if (!$u) return null;
+    return row('SELECT d.* FROM users u JOIN divisi d ON d.id_divisi = u.id_divisi WHERE u.id_user = ?', [$u['id_user']]);
+}
+
+/**
+ * Daftar id_kategori yang boleh dilihat akun ini.
+ * null = semua kategori (superadmin); array kosong = admin tanpa divisi (tidak melihat apa pun).
+ */
+function scopeKategoriIds(): ?array
+{
+    if (!isAdminDivisi()) return null;
+    $d = currentDivisi();
+    if (!$d) return [];
+    return array_column(rows('SELECT id_kategori FROM kategori WHERE id_kategori = ? OR dinas_penanggung_jawab = ?',
+        [(string)($d['id_kategori'] ?? ''), $d['nama_divisi']]), 'id_kategori');
+}
+
+/** Potongan WHERE + parameter untuk membatasi kolom kategori sesuai divisi. Superadmin: tanpa batas. */
+function scopeFilter(string $col = 'a.id_kategori'): array
+{
+    $ids = scopeKategoriIds();
+    if ($ids === null) return ['1 = 1', []];
+    if (!$ids) return ['0 = 1', []];
+    return ["{$col} IN (" . implode(',', array_fill(0, count($ids), '?')) . ')', $ids];
+}
+
+/** Apakah aduan ini termasuk divisi akun yang sedang login. */
+function aduanInScope(string $idAduan): bool
+{
+    [$sql, $par] = scopeFilter('a.id_kategori');
+    return (bool)row("SELECT 1 FROM aduan a WHERE a.id_aduan = ? AND {$sql}", [$idAduan, ...$par]);
 }

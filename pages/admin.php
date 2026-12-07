@@ -9,6 +9,7 @@ $super   = count(array_filter($akun, fn($u) => $u['role'] === 'superadmin'));
 $saya    = (int)(currentUser()['id_user'] ?? 0);
 $divisiList  = rows('SELECT id_divisi, nama_divisi, status_aktif FROM divisi ORDER BY nama_divisi');
 $divisiAktif = array_filter($divisiList, fn($d) => (int)$d['status_aktif'] === 1);
+$terdaftar = rows('SELECT t.*, d.nama_divisi, u.username FROM admin_terdaftar t JOIN divisi d ON d.id_divisi = t.id_divisi LEFT JOIN users u ON u.id_user = t.id_user ORDER BY d.nama_divisi, t.nama_lengkap COLLATE NOCASE');
 ?>
 <div class="stats">
   <?= statCard('Total Akun', nf($total), 'Superadmin dan admin') ?>
@@ -83,6 +84,43 @@ $divisiAktif = array_filter($divisiList, fn($d) => (int)$d['status_aktif'] === 1
     </form>
   </section>
 </div>
+
+<section class="sub-panel" style="margin-bottom:24px">
+  <h3>Daftar Admin Terdaftar (per divisi)</h3>
+  <p class="small muted">Masukkan nama admin dan divisinya di sini (atau langsung ke tabel <code>admin_terdaftar</code>). Admin cukup membuka <strong>Aktivasi akun</strong> di halaman login, mengetik namanya, dan divisinya terisi otomatis. Divisi baru otomatis bisa dipakai setelah ditambahkan di Kelola Divisi.</p>
+  <form method="post" class="form-grid">
+    <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
+    <input type="hidden" name="action" value="save_admin_terdaftar">
+    <input type="hidden" name="error_page" value="admin">
+    <div class="field"><label for="t_nama">Nama lengkap</label><input id="t_nama" name="nama_lengkap" type="text" maxlength="100" required placeholder="Budi Santoso"></div>
+    <div class="field"><label for="t_divisi">Divisi</label>
+      <select id="t_divisi" name="id_divisi" required><option value="">Pilih divisi</option>
+        <?php foreach ($divisiAktif as $d): ?><option value="<?= (int)$d['id_divisi'] ?>"><?= e($d['nama_divisi']) ?></option><?php endforeach; ?>
+      </select></div>
+    <div class="field wide actions"><button class="btn primary" type="submit">+ Tambah ke Daftar</button></div>
+  </form>
+  <div class="table-wrap" style="margin-top:16px">
+    <table class="accounts-table">
+      <thead><tr><th scope="col">Nama</th><th scope="col">Divisi</th><th scope="col">Status</th><th scope="col">Aksi</th></tr></thead>
+      <tbody>
+      <?php foreach ($terdaftar as $r): ?>
+        <tr>
+          <td><strong><?= e($r['nama_lengkap']) ?></strong></td>
+          <td><?= e($r['nama_divisi']) ?></td>
+          <td><?php if ($r['id_user']): ?><span class="status done">Aktif</span> <span class="small muted"><?= e($r['username']) ?></span><?php else: ?><span class="status verify">Belum aktivasi</span><?php endif; ?></td>
+          <td><?php if (!$r['id_user']): ?>
+            <form method="post" data-confirm="Hapus <?= e($r['nama_lengkap']) ?> dari daftar?">
+              <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>"><input type="hidden" name="action" value="delete_admin_terdaftar">
+              <input type="hidden" name="id_terdaftar" value="<?= (int)$r['id_terdaftar'] ?>"><input type="hidden" name="error_page" value="admin">
+              <button class="btn danger" type="submit">Hapus</button></form>
+          <?php else: ?><span class="small muted">—</span><?php endif; ?></td>
+        </tr>
+      <?php endforeach; ?>
+      <?php if (!$terdaftar): ?><tr><td colspan="4" class="empty">Belum ada nama di daftar.</td></tr><?php endif; ?>
+      </tbody>
+    </table>
+  </div>
+</section>
 
 <div class="table-wrap">
   <table class="accounts-table">

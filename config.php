@@ -30,6 +30,7 @@ function db(): PDO
     }
     ensureAuthSchema($pdo);
     ensureDivisiSchema($pdo);
+    ensureAdminTerdaftarSchema($pdo);
     ensureMobileSchema($pdo);
     return $pdo;
 }
@@ -98,6 +99,23 @@ function ensureDivisiSchema(PDO $pdo): void
     if ($kolomBaru || !$sudahAda) {
         $pdo->exec('UPDATE users SET id_divisi = (SELECT id_divisi FROM divisi WHERE nama_divisi = users.dinas) WHERE id_divisi IS NULL AND dinas IS NOT NULL');
     }
+}
+
+/**
+ * Daftar admin terdaftar: superadmin mengisi nama + divisi (lewat database atau Kelola Admin).
+ * Admin yang bersangkutan cukup memanggil namanya di halaman aktivasi; divisinya terisi otomatis.
+ * Baris dianggap sudah dipakai selama id_user terisi; bila akunnya dihapus, nama itu bisa diaktivasi lagi.
+ */
+function ensureAdminTerdaftarSchema(PDO $pdo): void
+{
+    $pdo->exec('CREATE TABLE IF NOT EXISTS admin_terdaftar (
+        id_terdaftar INTEGER PRIMARY KEY AUTOINCREMENT,
+        nama_lengkap TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        id_divisi INTEGER NOT NULL REFERENCES divisi(id_divisi) ON DELETE CASCADE,
+        id_user INTEGER REFERENCES users(id_user) ON DELETE SET NULL,
+        diaktifkan_at DATETIME,
+        dibuat_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )');
 }
 
 /**
@@ -240,16 +258,58 @@ function evidenceSrc(?string $url, string $kategori, string $prefix = 'aduan'): 
     return $url ?: 'assets/img/' . $prefix . '-' . $kategori . '.jpg';
 }
 
-/** Simpan unggahan foto ke /uploads dan catat di media_aduan. */
+const IMG_MAX_SIDE = 1600;   // sisi terpanjang foto setelah dikompres (px)
+const IMG_QUALITY  = 75;     // kualitas JPEG hasil kompres (0-100)
+
+/**
+ * Kompres foto unggahan: perbaiki orientasi EXIF, perkecil bila sisi terpanjang > IMG_MAX_SIDE,
+ * ubah PNG/WebP menjadi JPEG, lalu simpan dengan kualitas IMG_QUALITY.
+ * Mengembalikan false bila ekstensi GD tidak tersedia atau gambar tidak dapat dibaca.
+ */
+function compressImage(string $src, string $mime, string $dest): bool
+{
+    if (!function_exists('imagecreatetruecolor')) return false;
+    $loader = ['image/jpeg' => 'imagecreatefromjpeg', 'image/png' => 'imagecreatefrompng', 'image/webp' => 'imagecreatefromwebp'][$mime] ?? null;
+    if (!$loader || !function_exists($loader)) return false;
+    $info = @getimagesize($src);
+    if (!$info || $info[0] * $info[1] > 40_000_000) return false;   // batasi memori (maks. ~40 megapiksel)
+    $img = @$loader($src);
+    if (!$img) return false;
+
+    if ($mime === 'image/jpeg' && function_exists('exif_read_data')) {
+        $orientation = (int)(@exif_read_data($src)['Orientation'] ?? 1);
+        $angle = [3 => 180, 6 => -90, 8 => 90][$orientation] ?? 0;
+        if ($angle) { $rot = imagerotate($img, $angle, 0); if ($rot) { $img = $rot; } }
+    }
+
+    $w = imagesx($img); $h = imagesy($img);
+    $scale = min(1, IMG_MAX_SIDE / max($w, $h));
+    $nw = max(1, (int)round($w * $scale)); $nh = max(1, (int)round($h * $scale));
+    $out = imagecreatetruecolor($nw, $nh);
+    imagefill($out, 0, 0, imagecolorallocate($out, 255, 255, 255));   // latar putih untuk PNG/WebP transparan
+    imagecopyresampled($out, $img, 0, 0, 0, 0, $nw, $nh, $w, $h);
+    imageinterlace($out, true);
+    $ok = imagejpeg($out, $dest, IMG_QUALITY);
+    imagedestroy($img); imagedestroy($out);
+    return $ok;
+}
+
+/** Simpan unggahan foto ke /uploads (otomatis dikompres) dan catat di media_aduan. */
 function saveUpload(string $field, string $idAduan, string $tipe): void
 {
     $f = $_FILES[$field] ?? null;
     if (!$f || $f['error'] === UPLOAD_ERR_NO_FILE) return;
     if ($f['error'] !== UPLOAD_ERR_OK || $f['size'] > 8 * 1024 * 1024) throw new RuntimeException('Foto gagal diunggah (maksimal 8 MB).');
-    $ext = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'][mime_content_type($f['tmp_name'])] ?? null;
+    $mime = mime_content_type($f['tmp_name']);
+    $ext = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'][$mime] ?? null;
     if (!$ext) throw new RuntimeException('Gunakan foto JPG, PNG, atau WebP.');
-    $name = bin2hex(random_bytes(8)) . '.' . $ext;
-    if (!move_uploaded_file($f['tmp_name'], UPLOAD_DIR . $name)) throw new RuntimeException('Foto tidak dapat disimpan.');
+    $base = bin2hex(random_bytes(8));
+    $name = $base . '.jpg';
+    if (!compressImage($f['tmp_name'], $mime, UPLOAD_DIR . $name)) {
+        // Cadangan bila GD tidak tersedia: simpan berkas asli apa adanya.
+        $name = $base . '.' . $ext;
+        if (!move_uploaded_file($f['tmp_name'], UPLOAD_DIR . $name)) throw new RuntimeException('Foto tidak dapat disimpan.');
+    }
     db()->prepare('INSERT INTO media_aduan (id_aduan,tipe_media,url_file,keterangan_media) VALUES (?,?,?,?)')
         ->execute([$idAduan, $tipe, 'uploads/' . $name, $tipe === 'foto_sesudah' ? 'Setelah penanganan' : 'Bukti awal']);
 }
@@ -283,7 +343,7 @@ function afterMediaHtml(array $r, bool $large = false): string
 {
     $upload = !empty($r['foto_sesudah']);
     if (!$upload && $r['status'] !== 'Selesai') {
-        return '<div class="after-empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="2"/><path d="m3 17 6-5 4 4 3-3 5 4"/></svg><p>Belum ada foto / video setelah penanganan.</p><span>Tambahkan melalui Update Progress</span></div>';
+        return '<div class="after-empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="2"/><path d="m3 17 6-5 4 4 3-3 5 4"/></svg><p>Belum ada foto / video setelah penanganan.</p><span>' . (isAdminDivisi() ? 'Tambahkan melalui Update Progress' : 'Menunggu pembaruan dari admin divisi') . '</span></div>';
     }
     $img = '<img src="' . e(evidenceSrc($r['foto_sesudah'] ?? null, $r['id_kategori'], 'sesudah')) . '" alt="Foto setelah penanganan ' . e($r['topik']) . '" loading="lazy" decoding="async">';
     if (!$large) $img = '<button class="report-photo-button" type="button" data-report="' . e($r['id_aduan']) . '" aria-label="Lihat perbandingan sebelum dan sesudah aduan ' . e($r['id_aduan']) . '">' . $img . '</button>';
@@ -294,7 +354,7 @@ function afterMediaHtml(array $r, bool $large = false): string
 /** Konfigurasi grafik tren untuk app.js. $view memakai nama halaman asli dashboard. */
 function trendConfig(string $page, array $rows, array $kategoriList = [], ?string $fixedKategori = null, int $cameraTotal = 0): array
 {
-    $view = ['kelola-aduan' => 'kelola-laporan', 'kelola-pengadu' => 'kelola-pelapor', 'progress' => 'progress-laporan'][$page] ?? $page;
+    $view = ['kelola-pengadu' => 'kelola-pelapor'][$page] ?? $page;
     $cfg = ['view' => $view, 'rows' => $rows, 'cameraTotal' => $cameraTotal, 'cumulative' => true, 'unit' => 'laporan'];
     if ($page === 'cctv') {
         return ['title' => 'Tren Ketersediaan Kamera', 'description' => 'Jumlah kamera online per hari dari fixture simulasi September 2026.', 'unit' => 'kamera', 'max' => $cameraTotal, 'cumulative' => false,
@@ -308,12 +368,8 @@ function trendConfig(string $page, array $rows, array $kategoriList = [], ?strin
         return ['title' => 'Tren Aduan Lintas Sektor', 'description' => 'Jumlah aduan menurut tanggal aduan dan filter yang dipilih.',
             'series' => array_map(fn($k) => ['key' => $k['id_kategori'], 'label' => $k['label_kategori'], 'color' => $k['warna_tema'], 'getter' => 'category'], $kategoriList)] + $cfg;
     }
-    if ($page === 'progress') {
-        return ['title' => 'Progress Rata-rata per Tanggal Aduan', 'description' => 'Progress saat ini dikelompokkan menurut tanggal aduan; bukan riwayat perkembangan harian satu aduan.', 'unit' => '%', 'max' => 100, 'cumulative' => false,
-            'series' => [['key' => 'progress', 'label' => 'Rata-rata Progress', 'color' => '#10b981', 'getter' => 'progress']]] + $cfg;
-    }
     $label = $fixedKategori ? ($kategoriList[array_search($fixedKategori, array_column($kategoriList, 'id_kategori'), true)]['label_kategori'] ?? '') : '';
-    return ['title' => $fixedKategori ? 'Tren Aduan ' . $label : 'Tren Pengaduan Masyarakat',
+    return ['title' => $fixedKategori ? 'Tren Aduan ' . $label : ($page === 'dashboard-divisi' ? 'Tren Aduan Divisi' : 'Tren Pengaduan Masyarakat'),
         'description' => 'Jumlah menurut tanggal aduan. Seri selesai memakai status saat ini, bukan tanggal penyelesaian. Mengikuti filter tabel.',
         'series' => [['key' => 'total', 'label' => 'Aduan Masuk', 'color' => '#2563eb', 'getter' => 'total'], ['key' => 'done', 'label' => 'Sudah Selesai', 'color' => '#10b981', 'getter' => 'done']]] + $cfg;
 }
