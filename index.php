@@ -42,7 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require __DIR__ . '/actions.php';   // selalu berakhir dengan redirect
 }
 
-if ($page === 'admin') requireSuperadmin();
+if (in_array($page, ['admin', 'kelola-divisi', 'form-kategori'], true)) requireSuperadmin();
 
 require __DIR__ . '/partials/header.php';
 require __DIR__ . "/pages/{$file}.php";

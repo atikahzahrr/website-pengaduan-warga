@@ -54,8 +54,13 @@ document.documentElement.dataset.theme=p==='auto'?(matchMedia('(prefers-color-sc
           <input id="nama_lengkap" name="nama_lengkap" type="text" maxlength="100" autocomplete="name" required placeholder="Budi Santoso">
         </div>
         <div class="field">
-          <label for="dinas">Unit kerja / dinas (opsional)</label>
-          <input id="dinas" name="dinas" type="text" maxlength="120" placeholder="Dinas Pekerjaan Umum (PU)">
+          <label for="id_divisi">Unit kerja / dinas (opsional)</label>
+          <select id="id_divisi" name="id_divisi">
+            <option value="">Tanpa unit kerja</option>
+            <?php foreach (rows('SELECT id_divisi, nama_divisi FROM divisi WHERE status_aktif = 1 ORDER BY nama_divisi') as $dv): ?>
+              <option value="<?= (int)$dv['id_divisi'] ?>"><?= e($dv['nama_divisi']) ?></option>
+            <?php endforeach; ?>
+          </select>
         </div>
         <div class="field">
           <label for="password">Kata sandi</label>

@@ -29,6 +29,7 @@ function db(): PDO
         seedDatabase($pdo);
     }
     ensureAuthSchema($pdo);
+    ensureDivisiSchema($pdo);
     ensureMobileSchema($pdo);
     return $pdo;
 }
@@ -61,6 +62,41 @@ function ensureAuthSchema(PDO $pdo): void
                 'superadmin',
                 'Pusat Kendali Layanan',
             ]);
+    }
+}
+
+/**
+ * Divisi (unit kerja) + kolom users.id_divisi = penghubung Kelola Divisi <-> Kelola Admin.
+ * Aman dijalankan berulang. Saat tabel pertama kali dibuat, divisi diisi dari dinas
+ * penanggung jawab tiap kategori, lalu akun lama dihubungkan ke divisi yang namanya sama
+ * dengan kolom `dinas`-nya. Kolom users.dinas tetap dipakai sebagai salinan nama divisi
+ * (untuk tampilan) dan diperbarui otomatis saat nama divisi diubah.
+ */
+function ensureDivisiSchema(PDO $pdo): void
+{
+    $sudahAda = (int)$pdo->query("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'divisi'")->fetchColumn() > 0;
+
+    $pdo->exec('CREATE TABLE IF NOT EXISTS divisi (
+        id_divisi INTEGER PRIMARY KEY AUTOINCREMENT,
+        nama_divisi TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        id_kategori TEXT REFERENCES kategori(id_kategori) ON DELETE SET NULL,
+        status_aktif INTEGER NOT NULL DEFAULT 1,
+        dibuat_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )');
+
+    $kolom     = array_column($pdo->query('PRAGMA table_info(users)')->fetchAll(), 'name');
+    $kolomBaru = !in_array('id_divisi', $kolom, true);
+    if ($kolomBaru) {
+        $pdo->exec('ALTER TABLE users ADD COLUMN id_divisi INTEGER REFERENCES divisi(id_divisi) ON DELETE SET NULL');
+    }
+
+    if (!$sudahAda) {
+        $pdo->exec('INSERT OR IGNORE INTO divisi (nama_divisi, id_kategori) SELECT dinas_penanggung_jawab, id_kategori FROM kategori ORDER BY rowid');
+        $pdo->exec("INSERT OR IGNORE INTO divisi (nama_divisi) VALUES ('Pusat Kendali Layanan')");
+    }
+
+    if ($kolomBaru || !$sudahAda) {
+        $pdo->exec('UPDATE users SET id_divisi = (SELECT id_divisi FROM divisi WHERE nama_divisi = users.dinas) WHERE id_divisi IS NULL AND dinas IS NOT NULL');
     }
 }
 

@@ -7,6 +7,8 @@ $total   = count($akun);
 $aktif   = count(array_filter($akun, fn($u) => (int)$u['status_aktif'] === 1));
 $super   = count(array_filter($akun, fn($u) => $u['role'] === 'superadmin'));
 $saya    = (int)(currentUser()['id_user'] ?? 0);
+$divisiList  = rows('SELECT id_divisi, nama_divisi, status_aktif FROM divisi ORDER BY nama_divisi');
+$divisiAktif = array_filter($divisiList, fn($d) => (int)$d['status_aktif'] === 1);
 ?>
 <div class="stats">
   <?= statCard('Total Akun', nf($total), 'Superadmin dan admin') ?>
@@ -27,8 +29,14 @@ $saya    = (int)(currentUser()['id_user'] ?? 0);
         <input id="username" name="username" type="text" maxlength="60" required pattern="[a-z0-9._\-]{3,60}" placeholder="budi.santoso"></div>
       <div class="field"><label for="nama_lengkap">Nama lengkap</label>
         <input id="nama_lengkap" name="nama_lengkap" type="text" maxlength="100" required placeholder="Budi Santoso"></div>
-      <div class="field wide"><label for="dinas">Unit kerja / dinas</label>
-        <input id="dinas" name="dinas" type="text" maxlength="120" placeholder="Dinas Pekerjaan Umum (PU)"></div>
+      <div class="field wide"><label for="id_divisi">Unit kerja / dinas</label>
+        <select id="id_divisi" name="id_divisi">
+          <option value="">Tanpa unit kerja</option>
+          <?php foreach ($divisiAktif as $d): ?>
+            <option value="<?= (int)$d['id_divisi'] ?>"><?= e($d['nama_divisi']) ?></option>
+          <?php endforeach; ?>
+        </select>
+        <p class="small muted" style="margin-top:6px">Daftar diambil dari <a href="?page=kelola-divisi">Kelola Divisi</a>.</p></div>
       <div class="field"><label for="role">Peran</label>
         <select id="role" name="role">
           <option value="admin">Admin</option>
@@ -95,7 +103,26 @@ $saya    = (int)(currentUser()['id_user'] ?? 0);
           </div>
         </td>
         <td><span class="role-chip <?= $u['role'] === 'superadmin' ? 'super' : '' ?>"><?= e(roleLabel($u['role'])) ?></span></td>
-        <td><span class="agency-name"><?= e($u['dinas'] ?: '—') ?></span></td>
+        <td>
+          <span class="agency-name"><?= e($u['dinas'] ?: '—') ?></span>
+          <div class="row-actions">
+            <form method="post">
+              <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
+              <input type="hidden" name="action" value="set_admin_divisi">
+              <input type="hidden" name="id_user" value="<?= (int)$u['id_user'] ?>">
+              <input type="hidden" name="error_page" value="admin">
+              <select name="id_divisi" aria-label="Divisi untuk <?= e($u['username']) ?>" style="min-height:30px;max-width:190px;border:1px solid var(--control-border);border-radius:8px;background:var(--surface);color:var(--text);padding:4px 8px;font-size:11px">
+                <option value="">Tanpa divisi</option>
+                <?php foreach ($divisiList as $d):
+                  $dipilih = (int)($u['id_divisi'] ?? 0) === (int)$d['id_divisi'];
+                  if (!(int)$d['status_aktif'] && !$dipilih) continue; ?>
+                  <option value="<?= (int)$d['id_divisi'] ?>"<?= $dipilih ? ' selected' : '' ?>><?= e($d['nama_divisi']) ?></option>
+                <?php endforeach; ?>
+              </select>
+              <button class="btn" type="submit">Ubah</button>
+            </form>
+          </div>
+        </td>
         <td><span class="status <?= (int)$u['status_aktif'] ? 'done' : 'verify' ?>"><?= (int)$u['status_aktif'] ? 'Aktif' : 'Nonaktif' ?></span></td>
         <td><span class="small muted"><?= $u['terakhir_masuk'] ? e(tanggalPanjang($u['terakhir_masuk'])) : 'Belum pernah' ?></span></td>
         <td>

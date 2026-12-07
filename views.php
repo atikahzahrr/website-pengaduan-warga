@@ -15,11 +15,13 @@ $views = [
     'kebersihan'    => ['Monitoring Kebersihan', 'Pengawasan pengangkutan sampah dan kebersihan lingkungan.', 'laporan', '♻', '#14b8a6', 'JENIS ADUAN'],
     'cctv'          => ['Monitoring CCTV Publik', 'Status kamera dan kondisi lokasi menggunakan simulasi.', 'cctv', '◉', '#e11d48', 'LAINNYA'],
     'kepuasan'      => ['Monitoring Kepuasan Layanan', 'Ringkasan respons survei kepuasan layanan.', 'kepuasan', '☺', '#d97706', 'LAINNYA'],
+    'kelola-divisi' => ['Kelola Divisi', 'Atur divisi / unit kerja dan hubungkan dengan akun admin.', 'divisi', '▣', '#a855f7', 'PENGELOLAAN'],
     'admin'         => ['Kelola Admin', 'Tambah admin baru, atur status akun, dan atur ulang kata sandi.', 'admin', '👤', '#0ea5e9', 'PENGELOLAAN'],
     'akun'          => ['Profil & Akun', 'Data akun yang sedang digunakan dan perubahan kata sandi.', 'akun', '◍', '#64748b', 'AKUN'],
     // Halaman form (tidak tampil di menu)
     'form-aduan'    => ['Form Aduan', 'Isi data aduan masyarakat.', 'form-aduan', '', '', ''],
     'form-pengadu'  => ['Form Pengadu', 'Isi profil pengadu.', 'form-pengadu', '', '', ''],
     'form-progress' => ['Update Progress', 'Perbarui tindak lanjut aduan.', 'form-progress', '', '', ''],
+    'form-kategori' => ['Tambah Kategori', 'Tambahkan kategori aduan untuk divisi yang dipilih.', 'form-kategori', '', '', ''],
 ];
 return $views;

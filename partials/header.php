@@ -4,13 +4,13 @@ $navLabels = [
     'kelola-aduan' => 'Kelola Aduan', 'kelola-pengadu' => 'Kelola Pengadu', 'progress' => 'Progress Aduan',
     'infrastruktur' => 'Infrastruktur', 'parkir' => 'Parkir & Lalu Lintas', 'pendidikan' => 'Pendidikan',
     'kebersihan' => 'Kebersihan', 'cctv' => 'CCTV Publik', 'kepuasan' => 'Kepuasan Layanan',
-    'admin' => 'Kelola Admin', 'akun' => 'Profil & Akun',
+    'kelola-divisi' => 'Kelola Divisi', 'admin' => 'Kelola Admin', 'akun' => 'Profil & Akun',
 ];
 $user = currentUser();
 $groups = [];
 foreach ($views as $key => $v) {
     if ($v[5] === '') continue;
-    if ($key === 'admin' && !isSuperadmin()) continue;   // khusus superadmin
+    if (in_array($key, ['admin', 'kelola-divisi'], true) && !isSuperadmin()) continue;   // khusus superadmin
     $groups[$v[5]][$key] = $v;
 }
 ?>
