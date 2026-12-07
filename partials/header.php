@@ -20,7 +20,15 @@ foreach ($views as $key => $v) {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title><?= e($title) ?> · Dashboard Aduan Warga</title>
-<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/style.css?v=<?= (int) @filemtime(__DIR__ . '/../assets/style.css') ?>">
+<style>
+/* Navbar atas menetap saat scroll */
+@media (min-width:801px){
+  html{scroll-padding-top:calc(var(--header-h,96px) + 16px)}
+  .page-header{position:sticky;top:0;z-index:50;margin:-28px -28px 24px;padding:14px 28px;background:var(--bg);border-bottom:1px solid var(--line)}
+  .sidebar{top:calc(var(--header-h,96px) + 16px);max-height:calc(100vh - var(--header-h,96px) - 32px)}
+}
+</style>
 <script>/* Terapkan tema lebih awal agar tidak berkedip */
 (function(){try{var p=localStorage.getItem('aduan-dashboard-theme')||'auto';
 document.documentElement.dataset.theme=p==='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):p;}catch(e){}})();</script>
@@ -53,6 +61,10 @@ document.documentElement.dataset.theme=p==='auto'?(matchMedia('(prefers-color-sc
       <span class="dummy">Mode simulasi · Data dummy</span>
     </div>
   </header>
+  <script>/* Ukur tinggi navbar asli, dipakai CSS untuk posisi sidebar */
+  (function(){var h=document.querySelector('.page-header');if(!h)return;
+  function set(){document.documentElement.style.setProperty('--header-h',h.offsetHeight+'px');}
+  set();addEventListener('resize',set);if(window.ResizeObserver)new ResizeObserver(set).observe(h);})();</script>
 
   <div class="layout">
     <aside class="sidebar">
